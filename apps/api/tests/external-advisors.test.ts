@@ -365,4 +365,55 @@ describe('แนบใบคำยินยอม/ใบตอบรับระ
     const doc = (await get(applicant, `/club-applications/${id}/document`)).body;
     expect(doc.advisors[0]).toMatchObject({ sortOrder: 1 });
   });
+
+  // เคยพลาด: ขยายที่ปรึกษาเป็น 5 คนแล้ว แต่ route ยังจำกัด :order ไว้ 1–2 ลำดับที่ 3 ขึ้นไปจึงแนบ/ยืนยันเอกสารไม่ได้ (404)
+  it('ที่ปรึกษาลำดับที่ 3 ที่ผู้ดูแลเพิ่มล่วงหน้า (ยังไม่เคยเข้าระบบ): แนบและยืนยันใบคำยินยอมได้', async () => {
+    const applicant = await actor();
+    const first = await actor();
+    const second = await actor();
+    const reviewer = await actor(['user', 'staff', await roleWith('club_application:review')]);
+    // บุคลากรที่ผู้ดูแลเพิ่มล่วงหน้า: ยังไม่ผูกบัญชี Google (google_sub IS NULL) จึงเข้าระบบมากดยินยอมเองไม่ได้
+    const provisioned = await pool.query<{ id: string }>(
+      `INSERT INTO users (google_sub, email, name, is_active, created_by)
+       VALUES (NULL, 'senior.advisor@msu.ac.th', 'ที่ปรึกษาอาวุโส', true, $1)
+       RETURNING id`,
+      [applicant.id],
+    );
+    const seniorId = provisioned.rows[0]!.id;
+    const id = await draftWithoutAdvisors(applicant);
+    await send('put', applicant, `/club-applications/${id}/advisors`, {
+      advisors: [{ userId: first.id }, { userId: second.id }, { userId: seniorId }],
+    });
+
+    const fileId = await uploadConsent(applicant);
+    expect((await send('put', applicant, `/club-applications/${id}/advisors/3/consent-file`, { fileId })).status).toBe(204);
+    expect((await get(applicant, `/club-applications/${id}`)).body.advisors[2]).toMatchObject({
+      kind: 'internal',
+      consentStatus: 'accepted',
+      consentFile: { id: fileId },
+    });
+
+    await send('post', applicant, `/club-applications/${id}/request-consent`);
+    for (const advisor of [first, second]) {
+      await send('post', advisor, `/club-applications/${id}/advisor-response`, { decision: 'accept' });
+    }
+    expect((await send('post', applicant, `/club-applications/${id}/submit`)).status).toBe(204);
+
+    // กรรมการสโมสรยืนยันเอกสารของลำดับที่ 3 ได้ แล้วจึงตรวจผ่าน
+    expect((await send('post', reviewer, `/club-applications/${id}/review`, { decision: 'pass' })).body.error.code).toBe('EXTERNAL_CONSENT_NOT_VERIFIED');
+    expect((await send('post', reviewer, `/club-applications/${id}/advisors/3/verify-consent`)).status).toBe(204);
+    expect((await send('post', reviewer, `/club-applications/${id}/review`, { decision: 'pass' })).status).toBe(204);
+  });
+
+  it('ลำดับที่ปรึกษาเกิน 5 (MAX_ADVISORS) ยังถูกปฏิเสธ', async () => {
+    const applicant = await actor();
+    const advisor = await actor();
+    const id = await draftWithoutAdvisors(applicant);
+    await send('put', applicant, `/club-applications/${id}/advisors`, { advisors: [{ userId: advisor.id }] });
+    const fileId = await uploadConsent(applicant);
+
+    for (const order of ['0', '6', 'x']) {
+      expect((await send('put', applicant, `/club-applications/${id}/advisors/${order}/consent-file`, { fileId })).body.error.code).toBe('ADVISOR_NOT_FOUND');
+    }
+  });
 });

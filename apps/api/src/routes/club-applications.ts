@@ -36,7 +36,7 @@ import {
   withdrawToDraft,
 } from '../services/club-application-workflow-service.js';
 import { AppError } from '../errors.js';
-import { MAX_OBJECTIVES } from '../services/club-rules.js';
+import { MAX_ADVISORS, MAX_OBJECTIVES } from '../services/club-rules.js';
 import { PERMISSIONS } from '../services/permissions.js';
 import { optionalText, parseIdParam, requiredText } from './validation.js';
 
@@ -90,9 +90,10 @@ const advisorsSchema = z.object({
   ),
 });
 const consentFileSchema = z.object({ fileId: z.uuid() }).strict();
+// ขอบเขตของ :order ใน path (ของจริงตรวจว่ามีที่ปรึกษาลำดับนี้จริงใน service) — ผูกกับ MAX_ADVISORS ที่เดียว
 const advisorOrderOf = (value: unknown) => {
   const order = Number(value);
-  if (!Number.isInteger(order) || order < 1 || order > 2) {
+  if (!Number.isInteger(order) || order < 1 || order > MAX_ADVISORS) {
     throw new AppError(404, 'ADVISOR_NOT_FOUND', 'ไม่พบที่ปรึกษาลำดับนี้');
   }
   return order;
