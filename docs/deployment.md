@@ -231,7 +231,7 @@ docker compose start garage
 - `/etc/nginx/snippets/cloudflare-realip.conf` เชื่อ header `CF-Connecting-IP` **เฉพาะคำขอจากช่วง IP ของ Cloudflare** (คนอื่นปลอมไม่ได้) → `$remote_addr` = IP จริง → nginx ต่อท้าย `X-Forwarded-For` → API (`TRUST_PROXY=1`) อ่านค่าขวาสุด
 - Cloudflare เปลี่ยนช่วง IP นาน ๆ ครั้ง ตรวจและปรับปีละ 1–2 ครั้ง: `./scripts/update-cloudflare-realip.sh` (ดูรายการที่ https://www.cloudflare.com/ips/)
 
-**ข้อยกเว้น WAF สำหรับการอัปโหลดไฟล์** — managed rules ของ Cloudflare เคยบล็อกการอัปโหลดตรา PNG (กฎ XSS/HTML Injection ตรวจเนื้อไฟล์แล้วเข้าใจผิด) จึงขอให้งานเครือข่ายยกเว้น method `PUT` ของ path ต่อไปนี้ (30 ก.ย. 2569)
+**ข้อยกเว้น WAF สำหรับการอัปโหลดไฟล์** — managed rules ของ Cloudflare เคยบล็อกการอัปโหลดตรา PNG (กฎ XSS/HTML Injection ตรวจเนื้อไฟล์แล้วเข้าใจผิด) จึงขอให้งานเครือข่ายยกเว้น method `PUT` ของ path ต่อไปนี้ (ขอเมื่อ 30 ก.ย. 2569 — **งานเครือข่ายดำเนินการแล้ว ยืนยันใช้งานได้ 8 ธ.ค. 2569**)
 
 | Method | Path | ใช้กับ |
 |---|---|---|
@@ -241,7 +241,7 @@ docker compose start garage
 | PUT | `/club-files/advisor-consents/<uuid>` | ใบคำยินยอมที่ปรึกษา |
 
 - **เพิ่มประเภทไฟล์ใหม่** (`keyPrefix` ใหม่ใน `apps/api/src/services/files-service.ts`) → ต้องแจ้งงานเครือข่ายเพิ่ม path ในข้อยกเว้นด้วย ไม่เช่นนั้นการอัปโหลดประเภทใหม่อาจถูกบล็อก
-- อาการเมื่อถูกบล็อก: หน้าเว็บขึ้น "อัปโหลดไฟล์ไม่สำเร็จ" / DevTools เห็น 403 แบบ `text/html` พร้อม header `cf-ray` และคำขอ**ไม่ปรากฏ**ใน `access.log` ของ nginx → ส่ง Ray ID ให้งานเครือข่าย
+- อาการเมื่อถูกบล็อก: หน้าเว็บขึ้น "อัปโหลดไฟล์ไม่สำเร็จ" / DevTools เห็น 403 ที่มี `Server: cloudflare`, `Content-Type: text/html` และ header `cf-ray` โดย `Remote Address` เป็น IP ของ Cloudflare (ช่วง 104.16.0.0/12 ฯลฯ) และคำขอ**ไม่ปรากฏ**ใน `access.log` ของ nginx → ส่ง Ray ID ให้งานเครือข่าย (ถ้า Garage ปฏิเสธจะเป็น `application/xml` พร้อม S3 error code แทน)
 - path `/club-files/*` ต้องไม่ถูก cache ที่ Cloudflare (ไฟล์ส่วนตัว เข้าถึงผ่านลิงก์อายุสั้นหลังตรวจสิทธิ์)
 
 ## 11. เรื่องที่ยังเปิดอยู่
